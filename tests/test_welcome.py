@@ -77,9 +77,8 @@ class WelcomeTests(unittest.TestCase):
             ("/usr/bin/konsole", ["--hold", "-e", "/usr/bin/linxira-config"]),
         )
         self.assertIn("QProcess.startDetached(executable, list(arguments))", self.source)
-        # 2026-10-27: cosmic-term 没有 -e, 不能按 -e 派发命令。
         self.assertIn(
-            '"/usr/bin/cosmic-term",',
+            '"/usr/bin/cosmic-term": ("-e",)',
             self.source,
         )
         self.assertIn(
@@ -216,15 +215,17 @@ class SystemPageTests(unittest.TestCase):
         self.assertIn("def _config_argv(command):", self.source)
         self.assertIn('argv[0].startswith("linxira-config")', self.source)
 
-    def test_terminals_without_exec_flags_use_a_desktop_entry(self):
-        # cosmic-term 只认 -w, 传 -e 会被当成工作目录, 窗口一闪即退。
+    def test_cosmic_term_is_dispatched_with_its_exec_flag(self):
+        # cosmic-term 1.10+ supports -e; COSMIC must not rely on the
+        # Terminal=true/gtk-launch relay, which does not work there.
         source = WELCOME.read_text(encoding="utf-8")
-        self.assertIn('"/usr/bin/cosmic-term",', source)
-        self.assertIn("NO_EXEC_TERMINALS", source)
+        self.assertIn('"/usr/bin/cosmic-term": ("-e",)', source)
+        self.assertIn("def _terminal_order(self):", source)
+        self.assertIn('if "COSMIC" in names:', source)
+        self.assertIn('if "KDE" in names or "PLASMA" in names:', source)
+        self.assertIn("QProcess.startDetached(executable, [*flags, *command])", source)
         self.assertIn("Terminal=true", source)
         self.assertIn("def _run_in_terminal(self, command):", source)
-        terminals = source.split("TERMINALS = {", 1)[1].split("NO_EXEC_TERMINALS", 1)[0]
-        self.assertNotIn('"/usr/bin/cosmic-term":', terminals)
 
     def test_system_keys_are_translated(self):
         required = {

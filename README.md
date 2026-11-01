@@ -17,7 +17,7 @@ The three pages follow the authoritative Phase 1 product boundary:
 - **Help** provides reviewed documentation links and the login preference.
 
 Home exposes fixed tool launchers for Shelly, Quick System Software Setup,
-Quick System Runtime Setup, Config CLI in Konsole, System Settings, and installed
+Quick System Runtime Setup, Config CLI in the session terminal, System Settings, and installed
 system maintenance tools. Applications, source/runtime subcommands, and duplicate
 system-tool inventories remain owned by their dedicated products and are not
 reproduced in Welcome.
@@ -66,9 +66,7 @@ transactions, or changes system settings itself. Laptop-only entries (for
 example power and battery) are hidden when the chassis is not portable and no
 `BAT*` device exists.
 
-Terminal dispatch is capability based. Terminals that accept an exec flag
-(`konsole --hold -e`, `alacritty -e`, `xterm -hold -e`) get the command
-directly. Terminals without one (`cosmic-term`, `kitty`, `foot`) are started
-through a throwaway `Terminal=true` desktop entry, because `cosmic-term` only
-understands `-w/--working-directory` and treats anything else as a file. That
-path requires `gtk-launch`, which is present with gtk3.
+Terminal dispatch is session-aware. COSMIC uses `cosmic-term -e`; KDE uses
+`konsole --hold -e`; `alacritty -e` and `xterm -hold -e` are fallbacks. The
+command is handed to the terminal directly, without relying on the
+`Terminal=true`/`gtk-launch` relay that COSMIC does not provide reliably.

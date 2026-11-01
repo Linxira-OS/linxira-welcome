@@ -14,7 +14,7 @@
   - **Status**:展示 release、内核、网络、catalog、回执与安装选择元数据。
   - **Help**:提供已复核文档链接与登录偏好。
 - Home 暴露**固定**工具启动器:Shelly、Quick System Software Setup、Quick System Runtime Setup、
-  Konsole 中的 Config CLI、System Settings 及已安装的系统维护工具;这些入口由各自产品拥有,Welcome 不复刻其清单。
+  当前桌面默认终端中的 Config CLI、System Settings 及已安装的系统维护工具;这些入口由各自产品拥有,Welcome 不复刻其清单。
 - **消费 `linxira-hooks` 的 reboot-required 状态**:`linxira-hooks` 在升级后写
   `/var/lib/linxira/reboot-required` 标记,Welcome 作为只读消费方据此提示重启(不强制重启)。
 - 可选启动目标仅在其固定可执行文件存在时才启用;Welcome 以**固定可执行文件 + 固定 argv** 启动,
@@ -41,7 +41,7 @@ python -m compileall -q src
 
 ## 版本与发布
 
-- 版本唯一来源是本仓根 `VERSION`(当前 `1.1.0`)。
+- 版本唯一来源是本仓根 `VERSION`(当前 `1.2.4`)。
 - 改 `VERSION` 触发 `.github/workflows/release.yml`(分支 `main`)自动建 Release,进入 `[linxira]` 全自动链。**禁止手工 bump**。
 
 ## 禁区
