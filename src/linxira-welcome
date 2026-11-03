@@ -70,7 +70,7 @@ CAPABILITIES_PATH = Path(
         "/usr/share/linxira/agent/capabilities.json",
     )
 )
-APP_VERSION = "1.2.4"
+APP_VERSION = "1.2.5"
 
 # 2026-10-29 用户决策: 已有翻译全部开放; 中/英/繁中置顶。
 LANGUAGES = {
@@ -1058,6 +1058,16 @@ class WelcomeWindow(QMainWindow):
         # cosmic-term(Arch 包名 cosmic-terminal, 包名≠二进制名)。
         # 2026-11-01: 不再固定返回 cosmic-term; COSMIC 优先 cosmic-term, KDE
         # 优先 konsole, 避免 KDE 上没装 cosmic-term 时"终端"卡片失效。
+        if app == "config":
+            # APPS["config"] 里的 konsole 只是历史元数据。按钮可用性必须看
+            # 当前桌面真正可用的终端，否则 COSMIC 没装 Konsole 时按钮会灰掉。
+            if not (
+                os.access("/usr/bin/linxira-config", os.X_OK)
+                or shutil.which("linxira-config") is not None
+            ):
+                return "", ()
+            terminal = self._first_available_terminal()
+            return (terminal, ()) if terminal else ("", ())
         if app == "terminal":
             executable = self._first_available_terminal()
             if executable:

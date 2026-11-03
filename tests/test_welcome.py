@@ -224,6 +224,9 @@ class SystemPageTests(unittest.TestCase):
         self.assertIn('if "COSMIC" in names:', source)
         self.assertIn('if "KDE" in names or "PLASMA" in names:', source)
         self.assertIn("QProcess.startDetached(executable, [*flags, *command])", source)
+        self.assertIn('if app == "config":', source)
+        self.assertIn('os.access("/usr/bin/linxira-config", os.X_OK)', source)
+        self.assertIn("terminal = self._first_available_terminal()", source)
         self.assertIn("Terminal=true", source)
         self.assertIn("def _run_in_terminal(self, command):", source)
 
