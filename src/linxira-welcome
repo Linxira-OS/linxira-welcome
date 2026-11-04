@@ -70,7 +70,7 @@ CAPABILITIES_PATH = Path(
         "/usr/share/linxira/agent/capabilities.json",
     )
 )
-APP_VERSION = "1.2.5"
+APP_VERSION = "1.2.6"
 
 # 2026-10-29 用户决策: 已有翻译全部开放; 中/英/繁中置顶。
 LANGUAGES = {
@@ -995,11 +995,21 @@ class WelcomeWindow(QMainWindow):
     def _run_in_terminal(self, command):
         """Run ``command`` in the session's terminal; return True when started.
 
-        ``cosmic-term`` 1.10+ accepts ``-e``, so COSMIC can receive the command
-        directly instead of relying on a ``Terminal=true`` desktop entry.
+        COSMIC 1.10's ``cosmic-term`` has no ``-e``; 1.11 does.  For a single
+        executable such as ``linxira-config``, start ``cosmic-term`` with
+        ``SHELL`` pointing at it, which works on both versions.  Commands with
+        arguments use the normal exec-flag path on terminals that support it.
         Terminals that genuinely lack exec semantics still use the desktop-entry
         fallback.
         """
+        if "COSMIC" in self._desktop_names() and len(command) == 1:
+            cosmic_term = "/usr/bin/cosmic-term"
+            if os.access(cosmic_term, os.X_OK):
+                if QProcess.startDetached(
+                    "/usr/bin/env",
+                    [f"SHELL={command[0]}", cosmic_term, "--no-daemon"],
+                ):
+                    return True
         for executable in self._terminal_order():
             flags = TERMINALS.get(executable)
             if flags and os.access(executable, os.X_OK):
