@@ -1304,6 +1304,7 @@ def main():
     if _system_prefers_dark():
         _apply_dark_palette(app)
     app.setApplicationName("Linxira Welcome")
+    app.setDesktopFileName("org.linxira.Welcome")
     app.setOrganizationName("Linxira")
     settings = QSettings("Linxira", "Welcome")
     if "--autostart" in sys.argv and not settings.value("showAtLogin", True, type=bool):
