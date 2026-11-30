@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import html
 import json
 import os
 import platform
@@ -11,6 +12,7 @@ import time
 
 from PySide6.QtCore import QLocale, QProcess, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -27,6 +29,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -91,6 +94,8 @@ LINKS = {
     "wiki": "https://linxira-os.github.io/linxira-wiki/",
     "arch_news": "https://archlinux.org/news/",
     "arch_wiki": "https://wiki.archlinux.org/",
+    "blog": "https://linxira-os.github.io/zh/blog/",
+    "news_json": "https://linxira-os.github.io/news.json",
     "github": "https://github.com/Linxira-OS",
     "repository": "https://github.com/Linxira-OS/linxira-welcome",
     "issues": "https://github.com/Linxira-OS/linxira-welcome/issues",
@@ -150,10 +155,29 @@ SHELL_CHOICES = (
     ("zsh", "/usr/bin/zsh", "shell_zsh_desc", "component-zsh"),
 )
 
+# One-click theme application copies the reviewed profile into the user's
+# home.  Existing files are backed up first; nothing is executed or elevated.
+SHELL_THEME_FILES = {
+    "bash": (("/etc/skel/.bashrc", ".bashrc"),),
+    "fish": (("/etc/skel/.config/fish/config.fish", ".config/fish/config.fish"),),
+    "nushell": (
+        ("/etc/skel/.config/nushell/env.nu", ".config/nushell/env.nu"),
+        ("/etc/skel/.config/nushell/config.nu", ".config/nushell/config.nu"),
+    ),
+    "zsh": (("/etc/skel/.zshrc", ".zshrc"),),
+}
+
 TEXT = {
     "en": {
         "home": "Home",
         "status": "Status",
+        "news": "News",
+        "news_title": "News and releases",
+        "news_body": "Latest Linxira OS announcements and release notes from the project blog.",
+        "news_loading": "Loading news…",
+        "news_unavailable": "News is unavailable offline. Open the blog to read the latest posts.",
+        "news_open_blog": "Open blog",
+        "news_refresh": "Refresh",
         "help": "Help",
         "system": "System",
         "system_body": "Open a Linxira system tool. Each entry runs the matching linxira-config command in a terminal; nothing is changed from this window.",
@@ -168,14 +192,15 @@ TEXT = {
         "open_logs": "Collect diagnostics",
         "terminal": "Terminal",
         "terminal_title": "Terminal and shells",
-        "terminal_body": "bash is the system default and always installed. Pick another shell below: the install button opens Quick System Runtime Setup with that shell preselected, and the reviewed transaction stays there. The login shell only changes when you run the command shown.",
+        "terminal_body": "bash is the system default and always installed. Pick another shell below: the install button opens Quick System Runtime Setup with that shell preselected, and Set as default opens chsh in a terminal so you can confirm the change with your password.",
         "terminal_baseline": "System baseline",
         "terminal_default": "Default login shell",
         "terminal_installed": "Installed",
         "terminal_available": "Not installed",
         "terminal_open_manager": "Open installer",
-        "terminal_copy_chsh": "Copy command",
-        "terminal_copied": "Command copied to clipboard",
+        "terminal_set_default": "Set as default",
+        "terminal_apply_theme": "Apply Linxira theme",
+        "terminal_theme_applied": "Linxira shell theme applied (previous file backed up)",
         "terminal_manager_missing": "Quick System Runtime Setup is not installed.",
         "shell_bash_desc": "POSIX shell used by the system and by scripts; it is the login shell of every new account.",
         "shell_fish_desc": "Friendly interactive shell: syntax highlighting and suggestions out of the box.",
@@ -311,6 +336,7 @@ class WelcomeWindow(QMainWindow):
         self.pending_install = read_json(PENDING_INSTALL_PATH)
         self.update_status = read_json(UPDATE_STATUS_PATH)
         self.is_live = Path("/run/archiso").exists() or os.access(LIVE_INSTALLER, os.X_OK)
+        self.news_loaded = False
         self.setWindowTitle("Linxira Welcome")
         self.logo_icon = QIcon(str(LOGO_PATH)) if LOGO_PATH.is_file() else QIcon.fromTheme("linxira")
         self.setWindowIcon(self.logo_icon)
@@ -339,6 +365,7 @@ class WelcomeWindow(QMainWindow):
         for label, icon in (
             (self.tr("home"), "go-home-symbolic"),
             (self.tr("status"), "dialog-information"),
+            (self.tr("news"), "view-calendar-news"),
             (self.tr("terminal"), "utilities-terminal"),
             (self.tr("system"), "preferences-system"),
             (self.tr("help"), "help-contents"),
@@ -350,10 +377,12 @@ class WelcomeWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(self._home_page())
         self.pages.addWidget(self._status_page())
+        self.pages.addWidget(self._news_page())
         self.pages.addWidget(self._terminal_page())
         self.pages.addWidget(self._system_page())
         self.pages.addWidget(self._help_page())
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.navigation.currentRowChanged.connect(self._on_page_changed)
         self.navigation.setCurrentRow(0)
         body.addWidget(self.navigation)
         body.addWidget(self.pages, 1)
@@ -564,6 +593,93 @@ class WelcomeWindow(QMainWindow):
         layout.addStretch()
         return page
 
+    def _on_page_changed(self, index):
+        if index == 2 and not self.news_loaded:
+            self.news_loaded = True
+            self._load_news()
+
+    def _news_page(self):
+        page, layout = self._page(self.tr("news_title"))
+        body = QLabel(self.tr("news_body"))
+        body.setObjectName("muted")
+        body.setWordWrap(True)
+        layout.addWidget(body)
+        self.news_view = QTextBrowser()
+        self.news_view.setOpenExternalLinks(True)
+        self.news_view.setHtml(f"<p>{self.tr('news_loading')}</p>")
+        layout.addWidget(self.news_view, 1)
+        buttons = QHBoxLayout()
+        refresh = QPushButton(self.tr("news_refresh"))
+        refresh.clicked.connect(self._load_news)
+        blog = QPushButton(self.tr("news_open_blog"))
+        blog.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(LINKS["blog"]))
+        )
+        buttons.addWidget(refresh)
+        buttons.addWidget(blog)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        self.news_manager = QNetworkAccessManager(self)
+        self.news_manager.finished.connect(self._news_finished)
+        return page
+
+    def _load_news(self):
+        self.news_view.setHtml(f"<p>{self.tr('news_loading')}</p>")
+        self.news_manager.get(QNetworkRequest(QUrl(LINKS["news_json"])))
+
+    def _news_finished(self, reply):
+        if reply.error() == QNetworkReply.NetworkError.NoError:
+            try:
+                posts = json.loads(bytes(reply.readAll()).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                posts = []
+            self._render_news(posts)
+        else:
+            self._show_news_fallback()
+        reply.deleteLater()
+
+    def _show_news_fallback(self):
+        self.news_view.setHtml(
+            "<p>" + html.escape(self.tr("news_unavailable")) + "</p>"
+            "<p><a href=\""
+            + html.escape(LINKS["blog"])
+            + "\">"
+            + html.escape(self.tr("news_open_blog"))
+            + "</a></p>"
+        )
+
+    def _render_news(self, posts):
+        if not isinstance(posts, list) or not posts:
+            self._show_news_fallback()
+            return
+        # Only Simplified Chinese gets Chinese news; every other locale falls
+        # back to English, matching the site's default feed policy.
+        zh = self.language == "zh_CN"
+        items = []
+        for post in posts[:8]:
+            if not isinstance(post, dict):
+                continue
+            title = post.get("title") if zh else (post.get("title_en") or post.get("title"))
+            url = post.get("url") if zh else (post.get("url_en") or post.get("url"))
+            date = post.get("date")
+            if not isinstance(title, str) or not isinstance(url, str):
+                continue
+            if url.startswith("/"):
+                url = "https://linxira-os.github.io" + url
+            items.append(
+                '<li><a href="'
+                + html.escape(url)
+                + '">'
+                + html.escape(title)
+                + "</a> <span>"
+                + html.escape(str(date or ""))
+                + "</span></li>"
+            )
+        if not items:
+            self._show_news_fallback()
+            return
+        self.news_view.setHtml("<ul>" + "".join(items) + "</ul>")
+
     def _terminal_page(self):
         page, layout = self._page(self.tr("terminal_title"))
         body = QLabel(self.tr("terminal_body"))
@@ -604,6 +720,10 @@ class WelcomeWindow(QMainWindow):
         badge.setObjectName("muted")
         copy.addWidget(badge)
         row.addLayout(copy, 1)
+        if installed:
+            theme = QPushButton(self.tr("terminal_apply_theme"))
+            theme.clicked.connect(lambda: self._apply_shell_theme(name))
+            row.addWidget(theme)
         if leaf_id is not None and not installed:
             executable = self._resolve_app("component_manager")[0]
             available = bool(executable) and (
@@ -617,8 +737,8 @@ class WelcomeWindow(QMainWindow):
             button.clicked.connect(lambda: self._launch_component(leaf_id))
             row.addWidget(button)
         elif installed and login_shell != path:
-            button = QPushButton(self.tr("terminal_copy_chsh"))
-            button.clicked.connect(lambda: self._copy_command(path))
+            button = QPushButton(self.tr("terminal_set_default"))
+            button.clicked.connect(lambda: self._set_default_shell(path))
             row.addWidget(button)
         return frame
 
@@ -639,9 +759,33 @@ class WelcomeWindow(QMainWindow):
                 self, "Linxira Welcome", self.tr("launch_error", name=self.tr("open_components"))
             )
 
-    def _copy_command(self, path):
-        QApplication.clipboard().setText(f"chsh -s {path}")
-        self.statusBar().showMessage(self.tr("terminal_copied"), 4000)
+    def _apply_shell_theme(self, name):
+        entries = SHELL_THEME_FILES.get(name)
+        if not entries:
+            return
+        for source, relative in entries:
+            source_path = Path(source)
+            if not source_path.is_file():
+                continue
+            target_path = Path.home() / relative
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            if target_path.exists():
+                shutil.copy2(
+                    target_path,
+                    target_path.with_name(target_path.name + ".linxira-backup"),
+                )
+            shutil.copy2(source_path, target_path)
+        self.statusBar().showMessage(self.tr("terminal_theme_applied"), 4000)
+
+    def _set_default_shell(self, path):
+        # Fixed executable + argv: chsh asks for the user's password in the
+        # terminal; Welcome never elevates or executes a shell string itself.
+        if not self._run_in_terminal(["/usr/bin/chsh", "-s", path]):
+            QMessageBox.warning(
+                self,
+                "Linxira Welcome",
+                self.tr("launch_error", name=self.tr("terminal")),
+            )
 
     def _system_page(self):
         page, layout = self._page(self.tr("system"))
@@ -995,21 +1139,11 @@ class WelcomeWindow(QMainWindow):
     def _run_in_terminal(self, command):
         """Run ``command`` in the session's terminal; return True when started.
 
-        COSMIC 1.10's ``cosmic-term`` has no ``-e``; 1.11 does.  For a single
-        executable such as ``linxira-config``, start ``cosmic-term`` with
-        ``SHELL`` pointing at it, which works on both versions.  Commands with
-        arguments use the normal exec-flag path on terminals that support it.
-        Terminals that genuinely lack exec semantics still use the desktop-entry
-        fallback.
+        ``cosmic-term`` 1.10+ accepts ``-e``/``--command``/``--``; pass the
+        command directly instead of relying on ``$SHELL`` or the
+        ``Terminal=true``/gtk-launch relay.  Terminals that genuinely lack exec
+        semantics still use the desktop-entry fallback.
         """
-        if "COSMIC" in self._desktop_names() and len(command) == 1:
-            cosmic_term = "/usr/bin/cosmic-term"
-            if os.access(cosmic_term, os.X_OK):
-                if QProcess.startDetached(
-                    "/usr/bin/env",
-                    [f"SHELL={command[0]}", cosmic_term, "--no-daemon"],
-                ):
-                    return True
         for executable in self._terminal_order():
             flags = TERMINALS.get(executable)
             if flags and os.access(executable, os.X_OK):
@@ -1081,7 +1215,11 @@ class WelcomeWindow(QMainWindow):
         if app == "terminal":
             executable = self._first_available_terminal()
             if executable:
-                return executable, ()
+                # cosmic-term daemonizes when stdin is not a TTY, which makes
+                # the launcher look like a no-op.  Keep the process attached
+                # so the new terminal window is actually created.
+                arguments = ("--no-daemon",) if executable == "/usr/bin/cosmic-term" else ()
+                return executable, arguments
             return APPS["terminal"]
         if app == "settings":
             # 2026-09-21: COSMIC 用 cosmic-settings, KDE 才有 systemsettings。

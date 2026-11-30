@@ -34,6 +34,10 @@ class WelcomeTests(unittest.TestCase):
     def test_has_home_status_terminal_system_and_help_pages(self):
         self.assertIn("self._home_page()", self.source)
         self.assertIn("self._status_page()", self.source)
+        self.assertIn("self._news_page()", self.source)
+        self.assertIn("QNetworkAccessManager", self.source)
+        self.assertIn('"news_json"', self.source)
+        self.assertIn('self.language == "zh_CN"', self.source)
         self.assertIn("self._terminal_page()", self.source)
         self.assertIn("self._system_page()", self.source)
         self.assertIn("self._help_page()", self.source)
@@ -55,7 +59,11 @@ class WelcomeTests(unittest.TestCase):
             ["component-fish", "component-nushell", "component-zsh"],
         )
         self.assertIn('["--select", leaf_id]', self.source)
-        self.assertIn("chsh -s {path}", self.source)
+        self.assertIn('"/usr/bin/chsh", "-s", path', self.source)
+        self.assertIn("def _set_default_shell(self, path):", self.source)
+        self.assertIn("SHELL_THEME_FILES", self.source)
+        self.assertIn("def _apply_shell_theme(self, name):", self.source)
+        self.assertIn('terminal_apply_theme', self.source)
 
     def test_uses_only_the_fixed_product_launchers(self):
         apps = assignment_value(self.source, "APPS")
@@ -227,8 +235,10 @@ class SystemPageTests(unittest.TestCase):
         self.assertIn('if app == "config":', source)
         self.assertIn('os.access("/usr/bin/linxira-config", os.X_OK)', source)
         self.assertIn("terminal = self._first_available_terminal()", source)
-        self.assertIn('f"SHELL={command[0]}"', source)
-        self.assertIn('cosmic_term, "--no-daemon"', source)
+        self.assertIn('if executable == "/usr/bin/cosmic-term"', source)
+        self.assertIn('("--no-daemon",)', source)
+        self.assertNotIn('f"SHELL={command[0]}"', source)
+        self.assertNotIn('cosmic_term, "--no-daemon"', source)
         self.assertIn("Terminal=true", source)
         self.assertIn("def _run_in_terminal(self, command):", source)
 
