@@ -146,12 +146,11 @@ TERMINAL_DESKTOP_DIRS = (
     Path.home() / ".local/share/applications",
 )
 
-# 终端页(2026-10-24): bash 是基线且默认; 其余按字母序(fish → nushell → zsh),
-# 与 catalog 的 component-fish / component-nushell / component-zsh 对应。
+# 终端页(2026-10-24): bash 是基线且默认; 其余按字母序(fish → zsh),
+# Nushell 由 Zeta 接管, 本仓库不提供它的配置或安装入口。
 SHELL_CHOICES = (
     ("bash", "/usr/bin/bash", "shell_bash_desc", None),
     ("fish", "/usr/bin/fish", "shell_fish_desc", "component-fish"),
-    ("nushell", "/usr/bin/nu", "shell_nushell_desc", "component-nushell"),
     ("zsh", "/usr/bin/zsh", "shell_zsh_desc", "component-zsh"),
 )
 
@@ -160,10 +159,6 @@ SHELL_CHOICES = (
 SHELL_THEME_FILES = {
     "bash": (("/etc/skel/.bashrc", ".bashrc"),),
     "fish": (("/etc/skel/.config/fish/config.fish", ".config/fish/config.fish"),),
-    "nushell": (
-        ("/etc/skel/.config/nushell/env.nu", ".config/nushell/env.nu"),
-        ("/etc/skel/.config/nushell/config.nu", ".config/nushell/config.nu"),
-    ),
     "zsh": (("/etc/skel/.zshrc", ".zshrc"),),
 }
 

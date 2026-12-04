@@ -52,11 +52,11 @@ class WelcomeTests(unittest.TestCase):
 
     def test_terminal_page_lists_bash_then_alphabetic_shells(self):
         choices = assignment_value(self.source, "SHELL_CHOICES")
-        self.assertEqual([entry[0] for entry in choices], ["bash", "fish", "nushell", "zsh"])
+        self.assertEqual([entry[0] for entry in choices], ["bash", "fish", "zsh"])
         self.assertIsNone(choices[0][3])
         self.assertEqual(
             [entry[3] for entry in choices[1:]],
-            ["component-fish", "component-nushell", "component-zsh"],
+            ["component-fish", "component-zsh"],
         )
         self.assertIn('["--select", leaf_id]', self.source)
         self.assertIn('"/usr/bin/chsh", "-s", path', self.source)
