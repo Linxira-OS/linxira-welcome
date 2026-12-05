@@ -73,7 +73,7 @@ CAPABILITIES_PATH = Path(
         "/usr/share/linxira/agent/capabilities.json",
     )
 )
-APP_VERSION = "1.2.6"
+APP_VERSION = "1.2.7"
 
 # 2026-10-29 用户决策: 已有翻译全部开放; 中/英/繁中置顶。
 LANGUAGES = {
